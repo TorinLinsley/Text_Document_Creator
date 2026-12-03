@@ -621,24 +621,23 @@ unsafe fn property_string(dispatch: *mut c_void, name: &str) -> Option<String> {
 
 fn url_to_path(url: &str) -> Option<String> {
     let rest = url.strip_prefix("file:///").or_else(|| url.strip_prefix("file://"))?;
-    let mut text = String::with_capacity(rest.len());
     let bytes = rest.as_bytes();
+    let mut decoded: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
         if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = &rest[index + 1..index + 3];
+            let hex = core::str::from_utf8(&bytes[index + 1..index + 3]).ok()?;
             if let Ok(value) = u8::from_str_radix(hex, 16) {
-                text.push(value as char);
+                decoded.push(value);
                 index += 3;
                 continue;
             }
         }
-        text.push(bytes[index] as char);
+        decoded.push(bytes[index]);
         index += 1;
     }
-    let decoded = text.as_bytes().to_vec();
-    let utf8 = String::from_utf8(decoded).unwrap_or(text);
-    let normalized = utf8.replace('/', "\\");
+    let text = String::from_utf8_lossy(&decoded).to_string();
+    let normalized = text.replace('/', "\\");
     let trimmed = normalized.trim_start_matches('\\').to_string();
     if trimmed.is_empty() {
         None
