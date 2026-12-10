@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md) | [繁体中文](README-HK.md)
 
-A Windows tray utility remade with Rust: a global hotkey creates a new text document in the currently focused Explorer folder (or on the desktop), and another hotkey opens Notepad.
+A Windows utility remade with Rust: a global hotkey creates a new text document in the currently focused Explorer folder (or on the desktop), and another hotkey opens Notepad.
 
 The settings window is not assembled from stock controls but drawn from scratch: borderless, rounded, soft shadows, Auto/Light/Dark themes and 20 UI languages, all rendered with plain GDI. The whole program depends only on DLLs that ship with Windows.
 
