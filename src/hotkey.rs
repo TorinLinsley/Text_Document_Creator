@@ -665,6 +665,88 @@ unsafe extern "system" fn find_pid_window(hwnd: HWND, param: LPARAM) -> i32 {
     0
 }
 
+struct TextChild {
+    rich: HWND,
+    edit: HWND,
+    panel: HWND,
+}
+
+unsafe extern "system" fn find_text_child(hwnd: HWND, param: LPARAM) -> i32 {
+    let target = &mut *(param as *mut TextChild);
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
+    }
+    let mut buffer = [0u16; 64];
+    let len = GetClassNameW(hwnd, buffer.as_mut_ptr(), 64).max(0) as usize;
+    let class = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+    if class == "RichEditD2DPT" {
+        if target.rich == 0 {
+            target.rich = hwnd;
+        }
+    } else if class == "Edit" {
+        if target.edit == 0 {
+            target.edit = hwnd;
+        }
+    } else if class == "NotepadTextBox" && target.panel == 0 {
+        target.panel = hwnd;
+    }
+    1
+}
+
+unsafe fn text_child(window: HWND) -> HWND {
+    for _ in 0..40 {
+        let mut found = TextChild { rich: 0, edit: 0, panel: 0 };
+        EnumChildWindows(window, Some(find_text_child), &mut found as *mut TextChild as LPARAM);
+        if found.rich != 0 {
+            return found.rich;
+        }
+        if found.edit != 0 {
+            return found.edit;
+        }
+        if found.panel != 0 {
+            return found.panel;
+        }
+        Sleep(20);
+    }
+    0
+}
+
+unsafe fn focus_target(window: HWND, target: HWND) {
+    let mut message: MSG = core::mem::zeroed();
+    PeekMessageW(&mut message, 0, 0, 0, 0);
+    let current = GetCurrentThreadId();
+    let window_thread = GetWindowThreadProcessId(window, core::ptr::null_mut());
+    let foreground = GetForegroundWindow();
+    let foreground_thread = if foreground != 0 {
+        GetWindowThreadProcessId(foreground, core::ptr::null_mut())
+    } else {
+        0
+    };
+    if foreground_thread != 0 && foreground_thread != current {
+        AttachThreadInput(current, foreground_thread, 1);
+    }
+    if window_thread != 0 && window_thread != current {
+        AttachThreadInput(current, window_thread, 1);
+    }
+    SetWindowPos(window, -1isize, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+    SetWindowPos(window, -2isize, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+    BringWindowToTop(window);
+    SetForegroundWindow(window);
+    SetActiveWindow(window);
+    if GetForegroundWindow() != window {
+        SwitchToThisWindow(window, 1);
+    }
+    if target != 0 {
+        SetFocus(target);
+    }
+    if window_thread != 0 && window_thread != current {
+        AttachThreadInput(current, window_thread, 0);
+    }
+    if foreground_thread != 0 && foreground_thread != current {
+        AttachThreadInput(current, foreground_thread, 0);
+    }
+}
+
 pub unsafe fn open_notepad() -> bool {
     let mut dir = [0u16; 260];
     let len = GetWindowsDirectoryW(dir.as_mut_ptr(), 260);
@@ -703,13 +785,8 @@ pub unsafe fn open_notepad() -> bool {
         Sleep(25);
     }
     if window != 0 {
-        let target_thread = GetWindowThreadProcessId(window, core::ptr::null_mut());
-        let current_thread = GetCurrentThreadId();
-        AttachThreadInput(current_thread, target_thread, 1);
-        AllowSetForegroundWindow(0xFFFF_FFFF);
-        SetForegroundWindow(window);
-        SetActiveWindow(window);
-        AttachThreadInput(current_thread, target_thread, 0);
+        let target = text_child(window);
+        focus_target(window, target);
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);

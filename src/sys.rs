@@ -196,6 +196,9 @@ unsafe extern "system" {
     pub fn GetKeyNameTextW(param: i32, buf: *mut u16, len: i32) -> i32;
     pub fn PostMessageW2(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> i32;
     pub fn IsWindowVisible(hwnd: HWND) -> i32;
+    pub fn EnumChildWindows(parent: HWND, callback: Option<unsafe extern "system" fn(HWND, LPARAM) -> i32>, param: LPARAM) -> i32;
+    pub fn SwitchToThisWindow(hwnd: HWND, alt: i32);
+    pub fn PeekMessageW(msg: *mut MSG, hwnd: HWND, min: u32, max: u32, remove: u32) -> i32;
 }
 
 #[link(name = "kernel32")]
