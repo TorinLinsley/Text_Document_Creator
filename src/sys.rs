@@ -185,8 +185,6 @@ unsafe extern "system" {
     pub fn GetForegroundWindow() -> HWND;
     pub fn GetClassNameW(hwnd: HWND, buf: *mut u16, len: i32) -> i32;
     pub fn GetCursorPos(pt: *mut POINT) -> i32;
-    pub fn SetCursorPos(x: i32, y: i32) -> i32;
-    pub fn mouse_event(flags: u32, dx: i32, dy: i32, data: u32, extra: usize);
     pub fn FindWindowExW(parent: HWND, after: HWND, class: *const u16, name: *const u16) -> HWND;
     pub fn AttachThreadInput(from: u32, to: u32, attach: i32) -> i32;
     pub fn SetActiveWindow(hwnd: HWND) -> HWND;

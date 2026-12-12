@@ -791,21 +791,19 @@ unsafe fn raise_notepad(window: HWND, target: HWND) {
     }
 }
 
-unsafe fn click_text(target: HWND) {
+unsafe fn nudge_text(target: HWND) {
     let mut rect: RECT = core::mem::zeroed();
-    if GetClientRect(target, &mut rect) == 0 || rect.right < 8 || rect.bottom < 8 {
+    if GetClientRect(target, &mut rect) == 0 || rect.right < 16 || rect.bottom < 16 {
         return;
     }
-    let mut point = POINT { x: 6, y: 6 };
-    if ClientToScreen(target, &mut point) == 0 {
-        return;
-    }
-    let mut old: POINT = core::mem::zeroed();
-    GetCursorPos(&mut old);
-    SetCursorPos(point.x, point.y);
-    mouse_event(0x0002, 0, 0, 0, 0);
-    mouse_event(0x0004, 0, 0, 0, 0);
-    SetCursorPos(old.x, old.y);
+    let point = ((8isize) << 16) | 8isize;
+    PostMessageW(target, 0x0201, 0x0001, point);
+    Sleep(10);
+    PostMessageW(target, 0x0202, 0x0000, point);
+    Sleep(20);
+    send_key(0x25, true);
+    Sleep(15);
+    send_key(0x25, false);
 }
 
 unsafe fn settle_notepad(window: HWND) -> HWND {
@@ -879,8 +877,12 @@ pub unsafe fn open_notepad() -> bool {
         return false;
     }
     let target = settle_notepad(window);
-    if target != 0 && GetForegroundWindow() == window {
-        click_text(target);
+    if target != 0 {
+        Sleep(120);
+        raise_notepad(window, target);
+        if GetForegroundWindow() == window {
+            nudge_text(target);
+        }
     }
     true
 }
