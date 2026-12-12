@@ -185,6 +185,8 @@ unsafe extern "system" {
     pub fn GetForegroundWindow() -> HWND;
     pub fn GetClassNameW(hwnd: HWND, buf: *mut u16, len: i32) -> i32;
     pub fn GetCursorPos(pt: *mut POINT) -> i32;
+    pub fn SetCursorPos(x: i32, y: i32) -> i32;
+    pub fn mouse_event(flags: u32, dx: i32, dy: i32, data: u32, extra: usize);
     pub fn FindWindowExW(parent: HWND, after: HWND, class: *const u16, name: *const u16) -> HWND;
     pub fn AttachThreadInput(from: u32, to: u32, attach: i32) -> i32;
     pub fn SetActiveWindow(hwnd: HWND) -> HWND;
@@ -199,6 +201,7 @@ unsafe extern "system" {
     pub fn EnumChildWindows(parent: HWND, callback: Option<unsafe extern "system" fn(HWND, LPARAM) -> i32>, param: LPARAM) -> i32;
     pub fn SwitchToThisWindow(hwnd: HWND, alt: i32);
     pub fn PeekMessageW(msg: *mut MSG, hwnd: HWND, min: u32, max: u32, remove: u32) -> i32;
+    pub fn GetGUIThreadInfo(thread: u32, info: *mut GUITHREADINFO) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -223,6 +226,11 @@ unsafe extern "system" {
     pub fn CoInitializeEx(reserved: *mut c_void, mode: u32) -> HRESULT;
     pub fn CoUninitialize();
     pub fn CoCreateInstance(rclsid: *const GUID, outer: *mut c_void, ctx: u32, riid: *const GUID, out: *mut *mut c_void) -> HRESULT;
+}
+
+#[link(name = "oleaut32")]
+unsafe extern "system" {
+    pub fn SysFreeString(text: *mut u16);
 }
 
 #[link(name = "advapi32")]

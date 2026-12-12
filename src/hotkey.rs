@@ -525,6 +525,13 @@ pub unsafe fn current_folder() -> String {
                 }
             }
         }
+        if class.eq_ignore_ascii_case("ArkeWindow") {
+            if let Some(path) = crate::uia::arke_folder(foreground) {
+                if std::path::Path::new(&path).exists() {
+                    return path;
+                }
+            }
+        }
     }
     desktop_folder()
 }
@@ -671,6 +678,10 @@ struct TextChild {
     panel: HWND,
 }
 
+struct NotePick {
+    handles: Vec<HWND>,
+}
+
 unsafe extern "system" fn find_text_child(hwnd: HWND, param: LPARAM) -> i32 {
     let target = &mut *(param as *mut TextChild);
     if IsWindowVisible(hwnd) == 0 {
@@ -693,8 +704,28 @@ unsafe extern "system" fn find_text_child(hwnd: HWND, param: LPARAM) -> i32 {
     1
 }
 
+unsafe extern "system" fn find_notepad_window(hwnd: HWND, param: LPARAM) -> i32 {
+    let pick = &mut *(param as *mut NotePick);
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
+    }
+    let mut buffer = [0u16; 64];
+    let len = GetClassNameW(hwnd, buffer.as_mut_ptr(), 64).max(0) as usize;
+    let class = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+    if class == "Notepad" {
+        pick.handles.push(hwnd);
+    }
+    1
+}
+
+unsafe fn notepad_windows() -> Vec<HWND> {
+    let mut pick = NotePick { handles: Vec::new() };
+    EnumWindows(Some(find_notepad_window), &mut pick as *mut NotePick as LPARAM);
+    pick.handles
+}
+
 unsafe fn text_child(window: HWND) -> HWND {
-    for _ in 0..40 {
+    for _ in 0..50 {
         let mut found = TextChild { rich: 0, edit: 0, panel: 0 };
         EnumChildWindows(window, Some(find_text_child), &mut found as *mut TextChild as LPARAM);
         if found.rich != 0 {
@@ -711,7 +742,20 @@ unsafe fn text_child(window: HWND) -> HWND {
     0
 }
 
-unsafe fn focus_target(window: HWND, target: HWND) {
+unsafe fn focus_handle(window: HWND) -> HWND {
+    let thread = GetWindowThreadProcessId(window, core::ptr::null_mut());
+    if thread == 0 {
+        return 0;
+    }
+    let mut info: GUITHREADINFO = core::mem::zeroed();
+    info.cbSize = core::mem::size_of::<GUITHREADINFO>() as u32;
+    if GetGUIThreadInfo(thread, &mut info) == 0 {
+        return 0;
+    }
+    info.hwndFocus
+}
+
+unsafe fn raise_notepad(window: HWND, target: HWND) {
     let mut message: MSG = core::mem::zeroed();
     PeekMessageW(&mut message, 0, 0, 0, 0);
     let current = GetCurrentThreadId();
@@ -747,6 +791,59 @@ unsafe fn focus_target(window: HWND, target: HWND) {
     }
 }
 
+unsafe fn click_text(target: HWND) {
+    let mut rect: RECT = core::mem::zeroed();
+    if GetClientRect(target, &mut rect) == 0 || rect.right < 8 || rect.bottom < 8 {
+        return;
+    }
+    let mut point = POINT { x: 6, y: 6 };
+    if ClientToScreen(target, &mut point) == 0 {
+        return;
+    }
+    let mut old: POINT = core::mem::zeroed();
+    GetCursorPos(&mut old);
+    SetCursorPos(point.x, point.y);
+    mouse_event(0x0002, 0, 0, 0, 0);
+    mouse_event(0x0004, 0, 0, 0, 0);
+    SetCursorPos(old.x, old.y);
+}
+
+unsafe fn settle_notepad(window: HWND) -> HWND {
+    let start = std::time::Instant::now();
+    let mut target: HWND = 0;
+    while start.elapsed().as_millis() < 3000 {
+        if target == 0 || IsWindowVisible(target) == 0 {
+            target = text_child(window);
+        }
+        raise_notepad(window, target);
+        Sleep(25);
+        if GetForegroundWindow() == window {
+            let focus = focus_handle(window);
+            if target != 0 && focus != 0 && focus != window {
+                return target;
+            }
+        }
+    }
+    0
+}
+
+unsafe fn wait_notepad(before: Vec<HWND>, pid: u32) -> HWND {
+    for _ in 0..80 {
+        for window in notepad_windows() {
+            if !before.contains(&window) {
+                return window;
+            }
+        }
+        let mut ctx = PidWindow { pid, hwnd: 0 };
+        EnumWindows(Some(find_pid_window), &mut ctx as *mut PidWindow as LPARAM);
+        if ctx.hwnd != 0 {
+            return ctx.hwnd;
+        }
+        Sleep(35);
+    }
+    0
+}
+
 pub unsafe fn open_notepad() -> bool {
     let mut dir = [0u16; 260];
     let len = GetWindowsDirectoryW(dir.as_mut_ptr(), 260);
@@ -756,6 +853,7 @@ pub unsafe fn open_notepad() -> bool {
     let mut path: Vec<u16> = dir[..len as usize].to_vec();
     path.extend("\\System32\\notepad.exe".encode_utf16());
     path.push(0);
+    let before = notepad_windows();
     let mut info: STARTUPINFOW = core::mem::zeroed();
     info.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
     let mut process: PROCESS_INFORMATION = core::mem::zeroed();
@@ -774,21 +872,15 @@ pub unsafe fn open_notepad() -> bool {
     if created == 0 {
         return false;
     }
-    let mut window: HWND = 0;
-    for _ in 0..14 {
-        let mut ctx = PidWindow { pid: process.dwProcessId, hwnd: 0 };
-        EnumWindows(Some(find_pid_window), &mut ctx as *mut PidWindow as LPARAM);
-        if ctx.hwnd != 0 {
-            window = ctx.hwnd;
-            break;
-        }
-        Sleep(25);
-    }
-    if window != 0 {
-        let target = text_child(window);
-        focus_target(window, target);
-    }
+    let window = wait_notepad(before, process.dwProcessId);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+    if window == 0 {
+        return false;
+    }
+    let target = settle_notepad(window);
+    if target != 0 && GetForegroundWindow() == window {
+        click_text(target);
+    }
     true
 }

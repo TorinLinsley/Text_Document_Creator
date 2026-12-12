@@ -11,6 +11,7 @@ mod i18n;
 mod render;
 mod sys;
 mod theme;
+mod uia;
 
 use app::App;
 use ffi::*;

@@ -29,6 +29,20 @@ pub struct POINT {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GUITHREADINFO {
+    pub cbSize: u32,
+    pub flags: u32,
+    pub hwndActive: HWND,
+    pub hwndFocus: HWND,
+    pub hwndCapture: HWND,
+    pub hwndMenuOwner: HWND,
+    pub hwndMoveSize: HWND,
+    pub hwndCaret: HWND,
+    pub rcCaret: RECT,
+}
+
+#[repr(C)]
 pub struct SIZE {
     pub cx: i32,
     pub cy: i32,
